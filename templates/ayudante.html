@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Ventas Ayudante - Don Pacho</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <style>
+        body { background-color: #f8f9fa; font-family: 'Segoe UI', sans-serif; }
+        .nav-link { font-size: 1.4rem !important; }
+        .card { border-radius: 15px; border: none; }
+        .total-box { font-size: 3rem; font-weight: bold; background: #000; color: #0dfd0d; padding: 10px; border-radius: 10px; }
+        .table-scroll { max-height: 400px; overflow-y: auto; }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-dark bg-primary py-3 shadow">
+        <div class="container">
+            <span class="navbar-brand fs-2 fw-bold">Punto de Venta - Don Pacho</span>
+            <div class="d-flex align-items-center">
+                <span class="text-white fs-4 me-3">Atiende: {{ session['nombre'] }}</span>
+                <a href="/logout" class="btn btn-light fw-bold">SALIR</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-md-5">
+                <div class="card p-4 shadow-sm mb-4">
+                    <h3 class="mb-4 text-primary">Buscar Producto</h3>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fs-5">Seleccionar:</label>
+                        <select id="select-producto" class="form-select form-select-lg">
+                            <option value="">Seleccione un producto...</option>
+                            {% for p in productos %}
+                            <option value="{{ p._id }}" 
+                                    data-nombre="{{ p.nombre }}" 
+                                    data-precio="{{ p.precio }}" 
+                                    data-stock="{{ p.stock }}">
+                                {{ p.nombre }} - ${{ p.precio }} (Stock: {{ p.stock }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fs-5">Cantidad:</label>
+                        <input type="number" id="input-cantidad" value="1" min="1" class="form-control form-control-lg">
+                    </div>
+
+                    <button type="button" onclick="agregarAlCarrito()" class="btn btn-primary btn-lg w-100 fw-bold py-3">AÑADIR A LA LISTA</button>
+                    <div id="mensaje-error" class="alert alert-danger mt-3 fw-bold" style="display:none;"></div>
+                </div>
+
+                <div class="text-center">
+                    <h4 class="text-secondary">TOTAL A PAGAR</h4>
+                    <div id="total-venta" class="total-box">$ 0.00</div>
+                </div>
+            </div>
+
+            <div class="col-md-7">
+                <div class="card p-4 shadow-sm bg-white">
+                    <h3 class="mb-4">Lista de Productos</h3>
+                    <form action="/finalizar_venta_multiple" method="POST" onsubmit="return verificarVenta()">
+                        <div class="table-scroll">
+                            <table class="table fs-4">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Item</th>
+                                        <th>Cant.</th>
+                                        <th>Subtotal</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="cuerpo-carrito">
+                                    </tbody>
+                            </table>
+                        </div>
+                        
+                        <input type="hidden" name="datos_venta" id="datos_venta">
+                        
+                        <div class="mt-4 border-top pt-3">
+                            <button type="submit" id="btn-cobrar" class="btn btn-success btn-lg w-100 fs-2 fw-bold py-3" disabled>
+                                FINALIZAR Y COBRAR
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let carrito = [];
+        let totalGlobal = 0;
+
+        function agregarAlCarrito() {
+            const select = document.getElementById('select-producto');
+            const cantidad = parseInt(document.getElementById('input-cantidad').value);
+            const errorDiv = document.getElementById('mensaje-error');
+            const option = select.options[select.selectedIndex];
+
+            if (!option.value) return;
+
+            const stockDisponible = parseInt(option.getAttribute('data-stock'));
+            const nombreProd = option.getAttribute('data-nombre');
+
+            // Validar stock antes de añadir
+            if (cantidad > stockDisponible) {
+                errorDiv.innerText = "Error: Solo hay " + stockDisponible + " unidades de " + nombreProd;
+                errorDiv.style.display = "block";
+                return;
+            }
+
+            errorDiv.style.display = "none";
+
+            const item = {
+                id: option.value,
+                nombre: nombreProd,
+                precio: parseFloat(option.getAttribute('data-precio')),
+                cantidad: cantidad,
+                subtotal: parseFloat(option.getAttribute('data-precio')) * cantidad
+            };
+
+            carrito.push(item);
+            actualizarInterfaz();
+        }
+
+        function actualizarInterfaz() {
+            const cuerpo = document.getElementById('cuerpo-carrito');
+            const btnCobrar = document.getElementById('btn-cobrar');
+            cuerpo.innerHTML = '';
+            totalGlobal = 0;
+
+            carrito.forEach((p, index) => {
+                totalGlobal += p.subtotal;
+                cuerpo.innerHTML += `
+                    <tr>
+                        <td class="fw-bold">${p.nombre}</td>
+                        <td>${p.cantidad}</td>
+                        <td class="text-success">$${p.subtotal.toFixed(2)}</td>
+                        <td><button type="button" class="btn btn-outline-danger btn-sm" onclick="quitar(${index})">Quitar</button></td>
+                    </tr>
+                `;
+            });
+
+            document.getElementById('total-venta').innerText = `$ ${totalGlobal.toFixed(2)}`;
+            document.getElementById('datos_venta').value = JSON.stringify(carrito);
+            btnCobrar.disabled = carrito.length === 0;
+        }
+
+        function quitar(index) {
+            carrito.splice(index, 1);
+            actualizarInterfaz();
+        }
+
+        function verificarVenta() {
+            if (carrito.length === 0) return false;
+            return true;
+        }
+    </script>
+</body>
+</html>
